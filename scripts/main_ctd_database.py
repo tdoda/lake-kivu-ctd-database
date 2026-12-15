@@ -150,6 +150,9 @@ indprof_mSmm=np.arange(23,30,1)
 # Profiles with different conversion pressure-depth (profile indices corresponds to the first column of the datafile):
 indprof_noconv_depth=np.arange(562,572,1)
 
+# Kivuwatt profiles recorded with a 12-hour clock (profile indices corresponds to the first column of the datafile):
+indprof_12h_clock=[4] # 2012-03-20: raw clock 12:59:05 -> 01:52:23, i.e. 12:59:05 -> 13:52:23
+
 #%% Load metadata and gas data
 # Metadata for Kivuwatt profiles:
 if process_KW:
@@ -193,6 +196,12 @@ if process_L0toL2:
             try:
                 df_KW=pd.read_csv(os.path.join(directories["Level0_KW_dir"], file),encoding='ISO-8859-1',sep=',',
                                 header=0,names=['Profile','Hour','Press','Depth_KW','Temp','Cond'],dtype={'Time':str})
+                
+                # FOR KW PROFILE 4: 12-hour clock: add 12 h to the rows written as 01:xx:xx, 02:xx:xx... (before the per-second averaging) ========
+                rows12=df_KW["Profile"].isin(indprof_12h_clock)&(df_KW["Hour"].str[:2].astype(int)<12)
+                if rows12.any():
+                    df_KW.loc[rows12,"Hour"]=(df_KW.loc[rows12,"Hour"].str[:2].astype(int)+12).astype(str)+df_KW.loc[rows12,"Hour"].str[2:]
+                # ============================================
                 n_subprof=len(np.unique(df_KW["Profile"].values))
                 CTD_subprof=[None]*n_subprof # List of CTD objects
                 for kprof in range(n_subprof):
