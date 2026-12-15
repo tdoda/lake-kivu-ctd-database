@@ -9,7 +9,7 @@ import gsw
 from shutil import copyfile
 from envass import qualityassurance
 from datetime import datetime, timedelta
-from scipy.ndimage import uniform_filter1d
+from scipy.ndimage import uniform_filter1d, median_filter
 import tkinter as tk
 from tkinter import filedialog
 from tkinter import ttk
@@ -918,38 +918,43 @@ def parse_chl(df, name, columns, units):
     
         breakpoint()
 
-def qa_std_moving(variable, xdata=np.array([]), window_size=15, factor=3, prior_flags=False):
-   """
-   Indicate outliers values based on std applied to moving average.
-   Parameters:
-       variable (np.array): Data array to which to apply the quality assurance
-       xdata (np.array): x-values used to resample the data (if not specified, data is not resample)
-       window_size (np.int): window size of data
-       factor (int): number n such that values higher than n*std are considered as outliers
-       prior_flags (np.array): An array of bools where True means non-trusted data
-   Returns:
-       flags (np.array): An array of bools where True means non-trusted data for this outlier dectection
-   """
-   if isinstance(prior_flags,np.ndarray): # Boolean array provided
-       flags = prior_flags
-   else: # No boolean array provided
-       flags=np.full(variable.shape,False)
+def qa_std_moving(variable, xdata=np.array([]), window_size=15, factor=3, prior_flags=False, method="mean", limit=None):
+    """
+    Indicate outliers based on the deviation from a moving average (mean) or a moving median.
+    Parameters:
+        variable (np.array): Data array to which to apply the quality assurance
+        xdata (np.array): x-values used to resample the data (not used)
+        window_size (np.int): window size of data (number of samples)
+        factor (int): number n such that deviations higher than n*std are considered as outliers (used if limit is None)
+        prior_flags (np.array): An array of bools where True means non-trusted data
+        method (str): "mean" (moving mean, default, previous behaviour) or "median" (moving median)
+        limit (float): fixed deviation limit in the units of the variable; if None, factor*std of the deviations is used
+    Returns:
+        flags (np.array): An array of bools where True means non-trusted data for this outlier dectection
+    """
+    if isinstance(prior_flags,np.ndarray): # Boolean array provided
+        flags = prior_flags
+    else: # No boolean array provided
+        flags=np.full(variable.shape,False)
 
-   if len(variable) < window_size:
-       print("ERROR! Window size is larger than array length.")
-   else:
-        # if ~np.any(xdata):
-        #     xdata:np.arange(len(variable))
-        #Interpolate data at constant intervals
-        # xinterp=np.linspace(np.min(xdata),np.max(xdata),len(variable))
-        # indsort=np.argsort(xdata)
-        # yinterp=np.interp(xinterp, xdata[indsort], variable[indsort])
-        # movmean=np.interp(xdata,xinterp,uniform_filter1d(yinterp,size=window_size))
-        movmean=uniform_filter1d(variable,size=window_size)
-        noise_data=abs(variable-movmean)
-        mask_std=noise_data>factor*np.std(noise_data)
+    ok=np.isfinite(variable) # NaN values are skipped (one NaN would otherwise switch the filter off)
+    if ok.sum() < window_size:
+        print("ERROR! Window size is larger than array length.")
+    else:
+        x=variable[ok]
+        if method=="median":
+            movmean=median_filter(x,size=window_size,mode="nearest")
+        else:
+            movmean=uniform_filter1d(x,size=window_size)
+        noise_data=abs(x-movmean)
+        if limit is None:
+            threshold=factor*np.std(noise_data)
+        else:
+            threshold=limit
+        mask_std=np.zeros(variable.shape,bool)
+        mask_std[ok]=noise_data>threshold
         flags=np.logical_or(flags,mask_std)
-   return flags
+    return flags
 
 def get_nc_data(nc):
     """

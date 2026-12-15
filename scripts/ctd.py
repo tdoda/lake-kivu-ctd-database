@@ -705,7 +705,8 @@ class ctd:
                             self.data[name] = qualityassurance(np.array(self.data[key]), np.array(self.data["time"]), **quality_assurance_dict[key]["simple"])
                             if "std_moving" in quality_assurance_dict[key].keys(): # Outlier removal based on std and moving average      
                                 param_outliers=quality_assurance_dict[key]["std_moving"]
-                                qa_bool=qa_std_moving(np.array(self.data[key]), np.array(self.data["Press"]), window_size=param_outliers["window_size"], factor=param_outliers["factor"], prior_flags=self.data[name].astype(bool))
+                                #qa_bool=qa_std_moving(np.array(self.data[key]), np.array(self.data["Press"]), window_size=param_outliers["window_size"], factor=param_outliers["factor"], prior_flags=self.data[name].astype(bool))
+                                qa_bool=qa_std_moving(np.array(self.data[key]), np.array(self.data["Press"]), prior_flags=self.data[name].astype(bool), **param_outliers)
                                 self.data[name]=qa_bool.astype(int)
                         else:
                             quality_assurance_all = dict(quality_assurance_dict[key]["simple"], **quality_assurance_dict[key]["advanced"])
