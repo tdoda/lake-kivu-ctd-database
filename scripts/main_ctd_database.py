@@ -21,7 +21,7 @@ import numpy as np
 import copy
 import time
 import pandas as pd
-from functions import select_processing_options, select_files, get_nc_data
+from functions import select_processing_options, select_files, get_nc_data, load_lake_outline
 from pathlib import Path
 
 # Make sure the current working directory is the one of the script (to avoid problems with relative paths):
@@ -78,6 +78,9 @@ lake_info = {"lat": config["lake"]["latitude"], "alt": config["lake"]["altitude"
 lake_level = config["directories"]["lake_level_file"]
 #min_date_period=datetime(2008, 1, 1) # Minimum date of the profiles to include in the database
 min_date_period = datetime.strptime(config["processing"]["min_date_period"],"%Y-%m-%d")
+# Lake outline to validate the profile coordinates (path relative to the yaml file):
+lake_outline = load_lake_outline((config_file.parent / config["lake"]["outline_file"]).resolve(),
+                                 buffer_m=config["lake"].get("shore_buffer_m", 0))
 # Import the name of directories:
 directories = config["directories"]
 
@@ -247,7 +250,7 @@ if process_L0toL2:
             #if CTD_initial.read_raw_data(os.path.join(directories["Level0_dir"], file), max_date=datetime(2022, 11, 18),min_date=min_date_period):
             if CTD_initial.read_raw_data(os.path.join(directories["Level0_dir"], file), max_date=datetime.today(),min_date=min_date_period):
                 CTD_initial.extract_water_level(lake_level, lake_info["alt"]) # Extract water level data
-                CTD_initial.add_meta_data(os.path.join(directories["Level0_dir"], file),CTD_metaREMA) # Extract metadata
+                CTD_initial.add_meta_data(os.path.join(directories["Level0_dir"], file),CTD_metaREMA,lake_outline) # Extract metadata (coordinates validated with the lake outline)
                 
                 # Divide profiles if several profiles present in the file:
                 if file in files_severalprof:

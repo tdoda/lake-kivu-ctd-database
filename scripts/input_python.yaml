@@ -48,6 +48,11 @@ directories:
 lake:
   latitude: -2
   altitude: 1462
+  # Lake outline used to validate profile coordinates (path relative to this yaml file).
+  # Keep all shapefile parts together: .shp, .shx, .dbf, .prj (.cpg optional).
+  outline_file: "../resources/kivu_map/Lake_Kivu.shp"
+  # Tolerance [m] added around the outline (the shoreline is approximate)
+  shore_buffer_m: 300
 
 # ---------------------------------------------------------
 # Database processing period
