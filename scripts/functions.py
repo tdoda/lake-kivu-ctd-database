@@ -51,6 +51,78 @@ def check_valid_profile(data, value):
 def strip_metadata(metadata):
     return metadata.replace(" ", "").split(":")[1]
 
+def load_lake_outline(path, buffer_m=0.0, utm_epsg=32735):
+    """
+    Load the lake outline (shapefile or any format readable by geopandas) to validate profile coordinates.
+    Input:
+        path: path to the outline file (e.g. Lake_Kivu.shp, with its .shx, .dbf and .prj in the same folder)
+        buffer_m: tolerance [m] added around the outline to account for the approximate shoreline
+        utm_epsg: metric projection used to apply the buffer (EPSG:32735 = UTM zone 35S, covering Lake Kivu)
+    Output:
+        Prepared shapely geometry in WGS84 (lon, lat), to be used with in_lake()
+    """
+    import geopandas as gpd
+    from shapely.prepared import prep
+    if not os.path.isfile(path):
+        raise FileNotFoundError("Lake outline file not found: {}".format(path))
+    lake = gpd.read_file(path).to_crs(epsg=utm_epsg)
+    outline = lake.geometry.union_all() if hasattr(lake.geometry, "union_all") else lake.geometry.unary_union
+    if buffer_m:
+        outline = outline.buffer(buffer_m)
+    outline = gpd.GeoSeries([outline], crs=utm_epsg).to_crs(epsg=4326).iloc[0]
+    return prep(outline)
+
+def in_lake(latitude, longitude, lake):
+    """
+    Return True if the point (latitude, longitude) [°, WGS84] falls in the lake outline from load_lake_outline().
+    Missing (NaN) or infinite coordinates return False.
+    """
+    from shapely.geometry import Point
+    if not (np.isfinite(latitude) and np.isfinite(longitude)):
+        return False
+    return lake.contains(Point(longitude, latitude))
+
+def valid_location(latitude, longitude, lake, default=None):
+    """
+    Return True if a profile position is valid for Level 3: numeric, finite, in the lake outline and
+    not equal to the placeholder position default=(lat, lon) (ctd.__init__ value kept by old Level 2 files).
+    latitude/longitude can be scalars or 1-element arrays (as read from a Level 2B file).
+    """
+    try:
+        lat = float(np.ma.filled(np.ma.asarray(latitude, dtype=float), np.nan).ravel()[0])
+        lon = float(np.ma.filled(np.ma.asarray(longitude, dtype=float), np.nan).ravel()[0])
+    except (ValueError, TypeError, IndexError):
+        return False
+    if default is not None and np.isclose(lat, float(default[0])) and np.isclose(lon, float(default[1])):
+        return False
+    return in_lake(lat, lon, lake)
+
+def drop_profiles_without_location(data_nc, lake, default=None, time_label="time"):
+    """
+    Remove from a Level 3 data dictionary (variables -> arrays, time as last dimension) the profiles
+    whose position is not valid (see valid_location).
+    Outputs:
+        data_nc: filtered dictionary (modified in place)
+        removed_times: times [s since 1970] of the removed profiles
+    """
+    if not data_nc:
+        return data_nc, np.array([])
+    if "latitude" not in data_nc or "longitude" not in data_nc:
+        raise KeyError("Level 3 data have no latitude/longitude: positions cannot be validated")
+    ntime = len(data_nc[time_label])
+    keep = np.array([valid_location(la, lo, lake, default) for la, lo in zip(data_nc["latitude"], data_nc["longitude"])], dtype=bool)
+    removed_times = np.asarray(data_nc[time_label])[~keep]
+    if keep.all():
+        return data_nc, removed_times
+    for key, values in data_nc.items():
+        values = np.asarray(values)
+        if key == "depth_interp": # Depth dimension, not a profile variable
+            continue
+        if values.ndim == 1 and values.shape[0] == ntime:
+            data_nc[key] = values[keep]
+        elif values.ndim == 2 and values.shape[1] == ntime:
+            data_nc[key] = values[:, keep]
+    return data_nc, removed_times
 
 def fixed_grid_resample_guide(data, grid):
     resample = []

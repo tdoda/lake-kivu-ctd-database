@@ -21,7 +21,7 @@ import numpy as np
 import copy
 import time
 import pandas as pd
-from functions import select_processing_options, select_files, get_nc_data, load_lake_outline
+from functions import select_processing_options, select_files, get_nc_data, load_lake_outline, valid_location, drop_profiles_without_location
 from pathlib import Path
 
 # Make sure the current working directory is the one of the script (to avoid problems with relative paths):
@@ -81,6 +81,8 @@ min_date_period = datetime.strptime(config["processing"]["min_date_period"],"%Y-
 # Lake outline to validate the profile coordinates (path relative to the yaml file):
 lake_outline = load_lake_outline((config_file.parent / config["lake"]["outline_file"]).resolve(),
                                  buffer_m=config["lake"].get("shore_buffer_m", 0))
+# Placeholder position of ctd.__init__ (netCDF global attribute), never a valid profile position:
+default_location=(float(ctd().general_attributes["latitude"]),float(ctd().general_attributes["longitude"]))
 # Import the name of directories:
 directories = config["directories"]
 
@@ -462,6 +464,18 @@ if process_L2toL3:
                     file_txt.write(file+": not included in L3 file because it belongs to a period with incorrect data\n")
                 continue
         
+        # Only profiles with a valid position (in the lake outline, not NaN, not the placeholder position) go to Level 3
+        lat_L2B=nc_L2B.variables["latitude"][:] if "latitude" in nc_L2B.variables else np.nan
+        lon_L2B=nc_L2B.variables["longitude"][:] if "longitude" in nc_L2B.variables else np.nan
+        if not valid_location(lat_L2B,lon_L2B,lake_outline,default=default_location):
+            nc_L2B.close()
+            files_remove.append(file)
+            print("Not included in L3 file because its position is missing or outside the lake")
+            with open("../data/ctd/files_removed.txt", "a") as file_txt:
+                file_txt.write(file+": not included in L3 file because its position is missing or outside the lake (lat {}, lon {})\n".format(
+                    np.ma.filled(np.ma.asarray(lat_L2B,dtype=float),np.nan).ravel()[:1],np.ma.filled(np.ma.asarray(lon_L2B,dtype=float),np.nan).ravel()[:1]))
+            continue
+        
     
         # Copy the data in CTD object
         CTD_L2B=ctd(printlog=show_output)
@@ -495,6 +509,20 @@ if process_L2toL3:
 
     print('Files removed:')
     print(files_remove)
+    
+    # Final position check on all Level 3 profiles, including those already in an existing L3 file:
+    for name_L3, data_L3 in [("REMA", data_nc_REMA), ("Kivuwatt", data_nc_KW)]:
+        _, times_rem = drop_profiles_without_location(data_L3, lake_outline, default=default_location)
+        if len(times_rem)>0:
+            print('{} {} profiles removed from L3 because their position is missing or outside the lake'.format(len(times_rem),name_L3))
+            with open("../data/ctd/files_removed.txt", "a") as file_txt:
+                for t_rem in times_rem:
+                    file_txt.write("{} profile {}: removed from L3 file because its position is missing or outside the lake\n".format(
+                        name_L3,datetime.fromtimestamp(t_rem,UTC).strftime('%Y-%m-%d %H:%M:%S')))
+            if name_L3=="REMA":
+                added_data_REMA=True # L3 file content changed: export it again
+            else:
+                added_data_KW=True
         
     # Add datetime, min depth and max depth to the dictionaries:
     if data_nc_REMA: # If not empty
