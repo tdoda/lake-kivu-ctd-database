@@ -550,49 +550,49 @@ class ctd:
                 f.write("\n")
                 f.writelines(lines)
              
-def read_meta_TOB(self,infile,lake):
-    """"
-    Reads the added meta data which is in the first 15 lines of the files and adds the meta data to the general_attibutes so it can be looked at in the level2A data.
-    The coordinates are validated with the lake outline (lake: output of functions.load_lake_outline):
-        - point in the lake -> kept
-        - latitude written without its minus sign and the point with -latitude in the lake -> sign corrected
-        - otherwise (missing, non-numeric or outside the lake) -> latitude and longitude set to NaN
-    """
-    with open(infile, 'r', encoding="utf8", errors='ignore') as f:
-        f.readline()
-        line_numbers = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
-        lines = []
-        for i, line in enumerate(f):
-            if i in line_numbers:
-                lines.append(line.strip())
-        self.general_attributes["campaign_number"] = strip_metadata(lines[0])
-        self.general_attributes["profile_count"] = strip_metadata(lines[1])
-        self.general_attributes["profile"] = strip_metadata(lines[2])
-        self.general_attributes["date"] = strip_metadata(lines[3])
-        self.general_attributes["distance_to_GEF"] = strip_metadata(lines[6])
-        self.general_attributes["rope_length"] = strip_metadata(lines[7])
-        self.general_attributes["purpose_of_sampling"] = strip_metadata(lines[10])
-        self.general_attributes["pH_calibration"] = "(7): " + strip_metadata(
-            lines[11]) + " (9): " + strip_metadata(lines[12]) + " (4): " + strip_metadata(lines[13])
+    def read_meta_TOB(self,infile,lake):
+        """"
+        Reads the added meta data which is in the first 15 lines of the files and adds the meta data to the general_attibutes so it can be looked at in the level2A data.
+        The coordinates are validated with the lake outline (lake: output of functions.load_lake_outline):
+            - point in the lake -> kept
+            - latitude written without its minus sign and the point with -latitude in the lake -> sign corrected
+            - otherwise (missing, non-numeric or outside the lake) -> latitude and longitude set to NaN
+        """
+        with open(infile, 'r', encoding="utf8", errors='ignore') as f:
+            f.readline()
+            line_numbers = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+            lines = []
+            for i, line in enumerate(f):
+                if i in line_numbers:
+                    lines.append(line.strip())
+            self.general_attributes["campaign_number"] = strip_metadata(lines[0])
+            self.general_attributes["profile_count"] = strip_metadata(lines[1])
+            self.general_attributes["profile"] = strip_metadata(lines[2])
+            self.general_attributes["date"] = strip_metadata(lines[3])
+            self.general_attributes["distance_to_GEF"] = strip_metadata(lines[6])
+            self.general_attributes["rope_length"] = strip_metadata(lines[7])
+            self.general_attributes["purpose_of_sampling"] = strip_metadata(lines[10])
+            self.general_attributes["pH_calibration"] = "(7): " + strip_metadata(
+                lines[11]) + " (9): " + strip_metadata(lines[12]) + " (4): " + strip_metadata(lines[13])
 
-        try:
-            latitude = float(strip_metadata(lines[4]))
-            longitude = float(strip_metadata(lines[5]))
-        except (ValueError, IndexError): # Empty or non-numeric coordinates
-            latitude, longitude = np.nan, np.nan
-        if in_lake(latitude, longitude, lake): # Correct coordinates
-            self.general_attributes["latitude"] = latitude
-            self.general_attributes["longitude"] = longitude
-        elif in_lake(-latitude, longitude, lake): # Latitude written without its minus sign
-            self.general_attributes["latitude"] = -latitude
-            self.general_attributes["longitude"] = longitude
-        else:
-            # Do not keep the default coordinates of __init__ (lake reference point used as global
-            # netCDF attribute): a profile with invalid coordinates must not look correctly located.
-            self.general_attributes["latitude"] = np.nan
-            self.general_attributes["longitude"] = np.nan
-            log("Latitude ({}) and longitude ({}) missing or outside the lake outline in {}: set to NaN.".format(
-                strip_metadata(lines[4]), strip_metadata(lines[5]), os.path.basename(infile)), printlog=True)
+            try:
+                latitude = float(strip_metadata(lines[4]))
+                longitude = float(strip_metadata(lines[5]))
+            except (ValueError, IndexError): # Empty or non-numeric coordinates
+                latitude, longitude = np.nan, np.nan
+            if in_lake(latitude, longitude, lake): # Correct coordinates
+                self.general_attributes["latitude"] = latitude
+                self.general_attributes["longitude"] = longitude
+            elif in_lake(-latitude, longitude, lake): # Latitude written without its minus sign
+                self.general_attributes["latitude"] = -latitude
+                self.general_attributes["longitude"] = longitude
+            else:
+                # Do not keep the default coordinates of __init__ (lake reference point used as global
+                # netCDF attribute): a profile with invalid coordinates must not look correctly located.
+                self.general_attributes["latitude"] = np.nan
+                self.general_attributes["longitude"] = np.nan
+                log("Latitude ({}) and longitude ({}) missing or outside the lake outline in {}: set to NaN.".format(
+                    strip_metadata(lines[4]), strip_metadata(lines[5]), os.path.basename(infile)), printlog=True)
 
     def add_meta_data(self, infile,ctd_meta,lake):
         """"
